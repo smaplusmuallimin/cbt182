@@ -326,7 +326,7 @@
   <div class="kop-teks">
     <div class="kop-judul">SMA PLUS MUALLIMIN PERSIS RAJAPOLAH</div>
     <div class="kop-sub">Sistem Ujian Online Berbasis Komputer (CBT)</div>
-    <div class="kop-motto">Beradab &middot; Berdakwah &middot; Berkepemimpinan</div>
+    <div class="kop-motto">Integritas Iman, Ilmu, dan Amal</div>
   </div>
 </header>
 
@@ -380,7 +380,7 @@
   </div>
 
   <div class="footer-info">
-    &copy; 2026 SMA Negeri 1 Nusantara &middot; Sistem CBT Anti-Nyontek
+    &copy; 2026 SMA Plus Muallimin Persis Rajapolah &middot; Sistem CBT Anti-Nyontek
     <br>Powered by Google Workspace &amp; GitHub Pages
   </div>
 </main>
@@ -401,6 +401,9 @@
     </div>
     <div class="status-item">
       <small id="siswa-info">-</small>
+    </div>
+    <div class="status-item">
+      <small id="mapel-info">-</small>
     </div>
   </div>
 
@@ -492,6 +495,9 @@ var state = {
   formUrlB64: '',           // URL Form (base64) dari server
   pinPengawas: '',          // PIN pengawas dari server
   judulUjian: '',
+  kelasTujuan: '',          // kelas tujuan ujian (dari server, multi-ujian)
+  mataPelajaran: '',        // mata pelajaran ujian (dari server, multi-ujian)
+  tokenUjian: '',           // token ujian yang dipakai siswa (untuk cekPin)
   waktuMulai: 0,            // timestamp mulai (ms)
   waktuSelesai: 0,          // timestamp selesai (ms)
   timerInterval: null,
@@ -540,23 +546,69 @@ function demoResponse(payload) {
   return new Promise(function(resolve){
     setTimeout(function(){
       if (payload.action === 'cekToken') {
-        if ((payload.token || '').toUpperCase() === 'CBT-DEMO-2026') {
+        if ((payload.token || '').toUpperCase() === 'INFORMATIKA10') {
           resolve({
             success: true,
-            durasiMenit: 60,
+            durasiMenit: 90,
             maksPelanggaran: 3,
-            formUrlB64: btoa('https://docs.google.com/forms/d/e/XXXX/viewform?embedded=true'),
-            pinPengawas: '1234',
-            judulUjian: 'Ujian Demo (MODE DEMO)'
+            formUrlB64: btoa('https://docs.google.com/forms/d/e/1QlFAAl6pHvtMUk1_1HLsL39pTBnV0bnyMc0EoLt5n0o/viewform?embedded=true'),
+            pinPengawas: '2345',
+            judulUjian: 'ASAS INFORMATIKA KELAS 10',
+            kelasTujuan: 'X',
+            mataPelajaran: 'Informatika'
+          });
+        } else if ((payload.token || '').toUpperCase() === 'INFORMATIKA11') {
+          resolve({
+            success: true,
+            durasiMenit: 90,
+            maksPelanggaran: 3,
+            formUrlB64: btoa('https://docs.google.com/forms/d/e/1_kS0uu4_woY-xdtJIgfTlnK0uU3-2k1pDuH1Nly5o-A/viewform?embedded=true'),
+            pinPengawas: '2345',
+            judulUjian: 'ASAS INFORMATIKA KELAS 11',
+            kelasTujuan: 'XI',
+            mataPelajaran: 'Informatika'
+          });
+        } else if ((payload.token || '').toUpperCase() === 'INDONESIA10') {
+          resolve({
+            success: true,
+            durasiMenit: 90,
+            maksPelanggaran: 3,
+            formUrlB64: btoa('https://docs.google.com/forms/d/e/1g1YfSKlSSB7No4uzf9U_ObxEmqVRy3gDtjEU7zVX3hI/viewform?embedded=true'),
+            pinPengawas: '2345',
+            judulUjian: 'ASAS BAHASA INDONESIA KELAS 10',
+            kelasTujuan: 'X',
+            mataPelajaran: 'Bahasa Indonesia'
+          });
+        } else if ((payload.token || '').toUpperCase() === 'INDONESIA11') {
+          resolve({
+            success: true,
+            durasiMenit: 90,
+            maksPelanggaran: 3,
+            formUrlB64: btoa('https://docs.google.com/forms/d/e/177iYlzVn9-w8sdCW2vbxjIUtC8Q6qElFxkTmwNH-tu4/viewform?embedded=true'),
+            pinPengawas: '2345',
+            judulUjian: 'ASAS BAHASA INDONESIA KELAS 11',
+            kelasTujuan: 'XI',
+            mataPelajaran: 'Bahasa Indonesia'
+          });
+        } else if ((payload.token || '').toUpperCase() === 'INDONESIA12') {
+          resolve({
+            success: true,
+            durasiMenit: 90,
+            maksPelanggaran: 3,
+            formUrlB64: btoa('https://docs.google.com/forms/d/e/1uV6sTvWY0DuXsIXn4cB5wnLLqvYtcyJ_0HucHjXTc-o/viewform?embedded=true'),
+            pinPengawas: '2345',
+            judulUjian: 'ASAS BAHASA INDONESIA KELAS 12',
+            kelasTujuan: 'XII',
+            mataPelajaran: 'Bahasa Indonesia'
           });
         } else {
-          resolve({ success: false, message: '[DEMO] Token salah. Coba: CBT-DEMO-2026' });
+          resolve({ success: false, message: 'Token salah. Coba: INFORMATIKA10, INFORMATIKA11, atau INDONESIA10' });
         }
       } else if (payload.action === 'catatLog') {
         state.jumlahPelanggaran++;
         resolve({ success: true, totalPelanggaran: state.jumlahPelanggaran });
       } else if (payload.action === 'cekPin') {
-        resolve({ success: payload.pin === '1234', message: payload.pin === '1234' ? 'OK' : '[DEMO] PIN salah (coba 1234)' });
+        resolve({ success: payload.pin === '1234', message: payload.pin === '1234' ? 'OK' : 'PIN salah (coba 1234)' });
       } else {
         resolve({ success: false, message: '[DEMO] action tidak dikenal' });
       }
@@ -621,6 +673,11 @@ function handleLogin(e) {
       state.formUrlB64      = res.formUrlB64 || '';
       state.pinPengawas     = res.pinPengawas || '';
       state.judulUjian      = res.judulUjian || 'Ujian Online';
+      // Field multi-ujian (kosong jika backend masih format lama - aman)
+      state.kelasTujuan     = res.kelasTujuan || '';
+      state.mataPelajaran   = res.mataPelajaran || '';
+      // Simpan token untuk dipakai saat cekPin (server tahu ujian mana)
+      state.tokenUjian      = token.toUpperCase();
 
       // Lanjut mulai ujian
       mulaiUjian();
@@ -654,6 +711,16 @@ function mulaiUjian() {
   document.getElementById('judul-ujian').textContent = state.judulUjian;
   document.getElementById('siswa-info').textContent =
     state.nama + ' (' + state.kelas + ')';
+  // Info mata pelajaran & kelas tujuan (kosong jika backend masih format lama)
+  var mapelText = '';
+  if (state.mataPelajaran && state.kelasTujuan) {
+    mapelText = state.mataPelajaran + ' · Kelas ' + state.kelasTujuan;
+  } else if (state.mataPelajaran) {
+    mapelText = state.mataPelajaran;
+  } else if (state.kelasTujuan) {
+    mapelText = 'Kelas ' + state.kelasTujuan;
+  }
+  document.getElementById('mapel-info').textContent = mapelText;
 
   // Render indikator titik pelanggaran
   renderPelanggaranDots();
@@ -826,7 +893,9 @@ function catatPelanggaran(status, jenisPelanggaran) {
     jumlahPelanggaran: state.jumlahPelanggaran,
     ip: state.ip,
     userAgent: state.userAgent,
-    tabGanda: deteksiTabGanda()
+    tabGanda: deteksiTabGanda(),
+    mataPelajaran: state.mataPelajaran,
+    judulUjian: state.judulUjian
   }).then(function(res){
     // Jika server kembalikan total pelanggaran, sinkronkan
     if (res && res.success && typeof res.totalPelanggaran === 'number') {
@@ -1153,7 +1222,9 @@ function kunciUjian(alasan) {
     jumlahPelanggaran: state.jumlahPelanggaran,
     ip: state.ip,
     userAgent: state.userAgent,
-    tabGanda: deteksiTabGanda()
+    tabGanda: deteksiTabGanda(),
+    mataPelajaran: state.mataPelajaran,
+    judulUjian: state.judulUjian
   }).catch(function(){});
 
   // Tampilkan layar kunci
@@ -1176,7 +1247,7 @@ function bukaKunciAkhir() {
   btn.innerHTML = '<span class="spinner"></span>Memeriksa...';
   sembunyikanPesan('pesan-lock');
 
-  callApi({ action: 'cekPin', pin: pin })
+  callApi({ action: 'cekPin', pin: pin, token: state.tokenUjian })
     .then(function(res){
       btn.disabled = false;
       btn.innerHTML = 'Buka Kunci';
