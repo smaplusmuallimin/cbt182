@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>CBT Ujian Online - Anti Nyontek</title>
+<!--
+================================================================================
+  SISTEM CBT UJIAN ONLINE ANTI-NYONTEK
+  Frontend (Single File HTML/CSS/JS) untuk GitHub Pages
+================================================================================
+
+  CARA PAKAI:
+  1. Edit konstanta API_URL di bawah dengan URL Web App Apps Script Anda
+     (lihat README.md / panduan deploy di Code.gs).
+  2. Edit kop sekolah di bagian <header class="kop"> sesuai sekolah Anda.
+  3. Upload file ini ke repository GitHub, aktifkan GitHub Pages
+     (Settings -> Pages -> Source: main branch -> /root).
+  4. Buka URL GitHub Pages, siswa akses via HP/laptop.
+
+  FITUR ANTI-NYONTEK:
+  - Fullscreen wajib (deteksi keluar fullscreen)
+  - Deteksi pindah tab / minimize / split-screen / kehilangan fokus
+  - Blokir klik kanan, seleksi teks, copy-paste, Ctrl+C/V/U/S/P, F12
+  - Countdown timer sinkron dengan Spreadsheet
+  - Auto-lock pada batas pelanggaran atau waktu habis
+  - Buka kunci dengan PIN Pengawas
+  - Log IP & Browser ke Spreadsheet secara real-time
+================================================================================
+-->
+
+<!-- ============================================================
+     STYLE (CSS bersih, tanpa framework berat, responsif HP+Laptop)
+     ============================================================ -->
+<style>
+  /* === Variabel warna tema sekolah formal merah-putih === */
+  :root {
+    --merah-utama: #C0392B;      /* merah bendera */
+    --merah-gelap: #962D22;
+    --merah-terang: #E74C3C;
+    --putih: #FFFFFF;
+    --abu-bg: #F5F5F5;
+    --abu-border: #D5D5D5;
+    --abu-teks: #555555;
+    --hitam: #1A1A1A;
+    --hijau: #27AE60;
+    --kuning: #F39C12;
+    --bayangan: 0 2px 8px rgba(0,0,0,0.12);
+    --bayangan-kuat: 0 6px 24px rgba(0,0,0,0.25);
+    --radius: 10px;
+  }
+
+  /* === Reset dasar === */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; min-height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                 "Helvetica Neue", Arial, sans-serif;
+    color: var(--hitam);
+    background: var(--abu-bg);
+    -webkit-tap-highlight-color: transparent;
+    /* Cegah seleksi teks & drag gambar (anti-nyontek) */
+    -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none;
+    user-select: none;
+    overflow-x: hidden;
+  }
+  /* Izinkan seleksi HANYA pada input (agar siswa bisa lihat apa yang diketik) */
+  input, textarea { -webkit-user-select: text; -moz-user-select: text; user-select: text; }
+
+  /* === Kop Sekolah (Header formal merah-putih) === */
+  .kop {
+    width: 100%; background: var(--putih);
+    border-bottom: 4px solid var(--merah-utama);
+    padding: 14px 18px;
+    display: flex; align-items: center; gap: 14px;
+    box-shadow: var(--bayangan);
+    position: relative; z-index: 50;
+  }
+  .kop-logo {
+    width: 56px; height: 56px; flex-shrink: 0;
+    background: var(--merah-utama); color: var(--putih);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 22px;
+    box-shadow: inset 0 0 0 3px var(--putih), 0 0 0 1px var(--merah-utama);
+  }
+  .kop-teks { flex: 1; min-width: 0; }
+  .kop-judul {
+    font-size: clamp(15px, 3.5vw, 19px); font-weight: 800;
+    color: var(--merah-utama); line-height: 1.25;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .kop-sub {
+    font-size: clamp(11px, 2.6vw, 13px); color: var(--abu-teks);
+    margin-top: 2px; line-height: 1.3;
+  }
+  .kop-motto {
+    font-size: clamp(10px, 2.2vw, 12px); color: var(--merah-gelap);
+    font-style: italic; margin-top: 2px;
+  }
+
+  /* === Container utama === */
+  .wrap {
+    max-width: 720px; margin: 0 auto;
+    padding: 18px 16px 40px;
+  }
+
+  /* === Kartu (panel putih bersudut) === */
+  .card {
+    background: var(--putih);
+    border-radius: var(--radius);
+    box-shadow: var(--bayangan);
+    padding: 22px 20px;
+    margin-bottom: 18px;
+    border-top: 3px solid var(--merah-utama);
+  }
+  .card-judul {
+    font-size: clamp(17px, 4vw, 20px); font-weight: 800;
+    color: var(--merah-utama); margin-bottom: 6px;
+  }
+  .card-sub {
+    font-size: 13px; color: var(--abu-teks); margin-bottom: 18px;
+    line-height: 1.5;
+  }
+
+  /* === Form login === */
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block; font-size: 13px; font-weight: 600;
+    color: var(--hitam); margin-bottom: 6px;
+  }
+  .field input {
+    width: 100%; padding: 11px 14px;
+    font-size: 16px; /* 16px agar iOS tidak zoom */
+    border: 1.5px solid var(--abu-border);
+    border-radius: 8px; background: var(--putih);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .field input:focus {
+    outline: none; border-color: var(--merah-utama);
+    box-shadow: 0 0 0 3px rgba(192,57,43,0.15);
+  }
+  .field input::placeholder { color: #999; }
+
+  /* === Tombol === */
+  .btn {
+    width: 100%; padding: 13px 18px;
+    font-size: 16px; font-weight: 700;
+    border: none; border-radius: 8px; cursor: pointer;
+    transition: transform .08s, background .15s;
+    -webkit-user-select: none; user-select: none;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-merah { background: var(--merah-utama); color: var(--putih); }
+  .btn-merah:hover { background: var(--merah-gelap); }
+  .btn-merah:disabled { background: #B0B0B0; cursor: not-allowed; }
+  .btn-hijau { background: var(--hijau); color: var(--putih); }
+  .btn-hijau:hover { background: #1F8B4C; }
+  .btn-abu { background: #E0E0E0; color: #333; }
+  .btn-abu:hover { background: #D0D0D0; }
+
+  /* === Pesan status === */
+  .pesan {
+    padding: 10px 14px; border-radius: 8px;
+    font-size: 13.5px; line-height: 1.5; margin-top: 10px;
+    display: none;
+  }
+  .pesan.tampil { display: block; }
+  .pesan-error { background: #FDECEA; color: var(--merah-gelap); border: 1px solid #F5C6CB; }
+  .pesan-sukses { background: #E8F5E9; color: #1B5E20; border: 1px solid #C8E6C9; }
+  .pesan-info { background: #E3F2FD; color: #0D47A1; border: 1px solid #BBDEFB; }
+
+  /* === Bar status ujian (header info saat ujian berjalan) === */
+  .status-bar {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    align-items: center; justify-content: space-between;
+    background: var(--hitam); color: var(--putih);
+    padding: 10px 14px; border-radius: 8px;
+    margin-bottom: 14px; font-size: 13px;
+  }
+  .status-item { display: flex; align-items: center; gap: 6px; }
+  .status-item small { color: #BBB; }
+  .timer {
+    font-family: "Courier New", monospace;
+    font-size: 22px; font-weight: 800;
+    color: #2ECC71; /* hijau default */
+    letter-spacing: 1px;
+  }
+  .timer.warning { color: var(--kuning); }
+  .timer.danger  { color: var(--merah-terang); animation: blink 1s infinite; }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* === Indikator pelanggaran === */
+  .pelanggaran-bar {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--abu-teks);
+    margin-bottom: 6px;
+  }
+  .pelanggaran-dot {
+    display: inline-block; width: 14px; height: 14px;
+    border-radius: 50%; background: #E0E0E0;
+    border: 2px solid var(--abu-border);
+    transition: background .2s;
+  }
+  .pelanggaran-dot.aktif { background: var(--merah-terang); border-color: var(--merah-gelap); }
+
+  /* === Kontainer iframe Google Form === */
+  .form-frame-wrap {
+    width: 100%; min-height: 70vh;
+    background: var(--putih); border-radius: 8px;
+    overflow: hidden; position: relative;
+    border: 1px solid var(--abu-border);
+  }
+  .form-frame-wrap iframe { width: 100%; height: 100%; min-height: 75vh; border: 0; }
+
+  /* === Overlay peringatan pelanggaran === */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(192,57,43,0.95);
+    color: var(--putih);
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 9999; padding: 20px;
+    text-align: center;
+  }
+  .overlay.tampil { display: flex; }
+  .overlay-box {
+    background: rgba(0,0,0,0.35);
+    border: 2px solid var(--putih);
+    border-radius: 12px;
+    padding: 28px 24px; max-width: 500px; width: 100%;
+  }
+  .overlay-icon {
+    font-size: 64px; margin-bottom: 10px; line-height: 1;
+  }
+  .overlay-judul {
+    font-size: clamp(20px, 5vw, 26px); font-weight: 800;
+    text-transform: uppercase; margin-bottom: 8px;
+  }
+  .overlay-teks {
+    font-size: 14.5px; line-height: 1.6; margin-bottom: 16px;
+  }
+  .overlay input {
+    width: 100%; max-width: 200px; padding: 10px;
+    font-size: 18px; text-align: center; letter-spacing: 4px;
+    border: none; border-radius: 6px; margin-bottom: 10px;
+    color: var(--hitam);
+  }
+  .overlay .btn { max-width: 200px; margin: 0 auto; }
+
+  /* === Layar kunci (auto-lock) === */
+  .lock-screen {
+    position: fixed; inset: 0;
+    background: var(--merah-gelap);
+    color: var(--putih);
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 10000; padding: 20px; text-align: center;
+  }
+  .lock-screen.tampil { display: flex; }
+  .lock-icon { font-size: 80px; margin-bottom: 14px; }
+  .lock-judul {
+    font-size: clamp(22px, 6vw, 30px); font-weight: 800;
+    text-transform: uppercase; margin-bottom: 10px;
+  }
+  .lock-teks {
+    font-size: 15px; line-height: 1.6; margin-bottom: 18px;
+    max-width: 480px;
+  }
+  .lock-input {
+    width: 100%; max-width: 240px; padding: 12px;
+    font-size: 20px; text-align: center; letter-spacing: 6px;
+    border: none; border-radius: 8px; margin-bottom: 12px;
+    color: var(--hitam);
+  }
+  .lock-btn { max-width: 240px; margin: 0 auto; }
+
+  /* === Loading spinner === */
+  .spinner {
+    width: 18px; height: 18px;
+    border: 2.5px solid rgba(255,255,255,0.4);
+    border-top-color: var(--putih);
+    border-radius: 50%;
+    animation: putar 0.8s linear infinite;
+    display: inline-block; vertical-align: middle; margin-right: 8px;
+  }
+  @keyframes putar { to { transform: rotate(360deg); } }
+
+  /* === Footer info === */
+  .footer-info {
+    text-align: center; font-size: 11.5px; color: #888;
+    margin-top: 20px; line-height: 1.5;
+  }
+
+  /* === Panduan mini di halaman login === */
+  .info-box {
+    background: #FFF8E1; border-left: 4px solid var(--kuning);
+    padding: 12px 14px; border-radius: 6px;
+    font-size: 12.5px; color: #5D4E37; line-height: 1.55;
+    margin-top: 14px;
+  }
+  .info-box b { color: var(--merah-gelap); }
+
+  /* === Responsif: optimasi HP kecil === */
+  @media (max-width: 480px) {
+    .kop { padding: 10px 12px; gap: 10px; }
+    .kop-logo { width: 44px; height: 44px; font-size: 18px; }
+    .card { padding: 18px 14px; }
+    .status-bar { font-size: 12px; padding: 8px 10px; }
+    .timer { font-size: 18px; }
+    .form-frame-wrap { min-height: 65vh; }
+  }
+
+  /* Sembunyikan section yang tidak aktif */
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     KOP SEKOLAH - GANTI SESUAI SEKOLAH ANDA
+     ============================================================ -->
+<header class="kop">
+  <div class="kop-logo">S</div>
+  <div class="kop-teks">
+    <div class="kop-judul">SMA PLUS MUALLIMIN PERSIS RAJAPOLAH</div>
+    <div class="kop-sub">Sistem Ujian Online Berbasis Komputer (CBT)</div>
+    <div class="kop-motto">Beradab &middot; Berdakwah &middot; Berkepemimpinan</div>
+  </div>
+</header>
+
+<!-- ============================================================
+     SECTION 1: HALAMAN LOGIN UJIAN
+     ============================================================ -->
+<main class="wrap" id="section-login">
+  <div class="card">
+    <div class="card-judul">Login Peserta Ujian</div>
+    <div class="card-sub">
+      Masukkan data diri dan token ujian yang diberikan pengawas.
+      Pastikan Anda siap sebelum klik <b>Mulai Ujian</b>, karena ujian
+      akan berjalan langsung dalam mode layar penuh.
+    </div>
+
+    <!-- Form login -->
+    <form id="form-login" autocomplete="off" onsubmit="return false;">
+      <div class="field">
+        <label for="inp-nama">Nama Lengkap</label>
+        <input type="text" id="inp-nama" placeholder="Contoh: Budi Santoso"
+               autocomplete="off" required>
+      </div>
+
+      <div class="field">
+        <label for="inp-kelas">Kelas</label>
+        <input type="text" id="inp-kelas" placeholder="Contoh: XII IPA 1"
+               autocomplete="off" required>
+      </div>
+
+      <div class="field">
+        <label for="inp-token">Token Ujian</label>
+        <input type="text" id="inp-token"
+               placeholder="Contoh: CBT-DEMO-2026"
+               autocomplete="off" required
+               style="text-transform: uppercase; letter-spacing: 1px;">
+      </div>
+
+      <button type="submit" class="btn btn-merah" id="btn-mulai">
+        Mulai Ujian
+      </button>
+
+      <div class="pesan" id="pesan-login"></div>
+
+      <div class="info-box">
+        <b>Penting:</b> Sebelum klik "Mulai Ujian", pastikan koneksi internet stabil,
+        tab lain di browser sudah ditutup, dan Anda tidak menerima panggilan telepon.
+        Setiap pelanggaran (keluar tab, keluar fullscreen, dll) akan tercatat otomatis
+        di sistem pengawas.
+      </div>
+    </form>
+  </div>
+
+  <div class="footer-info">
+    &copy; 2026 SMA Negeri 1 Nusantara &middot; Sistem CBT Anti-Nyontek
+    <br>Powered by Google Workspace &amp; GitHub Pages
+  </div>
+</main>
+
+<!-- ============================================================
+     SECTION 2: HALAMAN UJIAN (akan tampil setelah login valid)
+     ============================================================ -->
+<main class="wrap hidden" id="section-ujian">
+  <!-- Bar status: timer, pelanggaran, info siswa -->
+  <div class="status-bar">
+    <div class="status-item">
+      <small>Sisa waktu:</small>
+      <span class="timer" id="timer-display">--:--:--</span>
+    </div>
+    <div class="status-item">
+      <small>Pelanggaran:</small>
+      <span id="pelanggaran-count">0 / 0</span>
+    </div>
+    <div class="status-item">
+      <small id="siswa-info">-</small>
+    </div>
+  </div>
+
+  <!-- Indikator titik-titik pelanggaran -->
+  <div class="pelanggaran-bar" id="pelanggaran-dots">
+    <span>Batas Pelanggaran:</span>
+    <!-- dot akan di-generate oleh JS -->
+  </div>
+
+  <!-- Frame Google Form -->
+  <div class="card" style="padding: 12px;">
+    <div class="card-judul" id="judul-ujian" style="font-size: 16px; margin-bottom: 8px;">
+      Memuat soal...
+    </div>
+    <div class="form-frame-wrap" id="form-frame-wrap">
+      <!-- iframe akan di-inject oleh JS -->
+    </div>
+  </div>
+</main>
+
+<!-- ============================================================
+     OVERLAY PERINGATAN PELANGGARAN
+     ============================================================ -->
+<div class="overlay" id="overlay-pelanggaran">
+  <div class="overlay-box">
+    <div class="overlay-icon">&#9888;</div>
+    <div class="overlay-judul" id="overlay-judul">Peringatan!</div>
+    <div class="overlay-teks" id="overlay-teks">
+      Anda terdeteksi melakukan pelanggaran.
+    </div>
+    <div id="overlay-pin-area" class="hidden">
+      <input type="password" id="inp-pin-pengawas" placeholder="PIN Pengawas"
+             maxlength="6" inputmode="numeric">
+      <button class="btn btn-hijau" id="btn-unlock-pin">Buka Kembali</button>
+    </div>
+    <button class="btn btn-abu" id="btn-tutup-overlay" style="margin-top: 10px;">
+      Saya Mengerti
+    </button>
+  </div>
+</div>
+
+<!-- ============================================================
+     LAYAR KUNCI (auto-lock setelah maks pelanggaran / waktu habis)
+     ============================================================ -->
+<div class="lock-screen" id="lock-screen">
+  <div>
+    <div class="lock-icon">&#128274;</div>
+    <div class="lock-judul" id="lock-judul">Ujian Terkunci</div>
+    <div class="lock-teks" id="lock-teks">
+      Layar ujian Anda dikunci karena mencapai batas maksimal pelanggaran.
+      Hubungi pengawas untuk membuka kembali.
+    </div>
+    <input type="password" id="inp-pin-akhir" class="lock-input"
+           placeholder="PIN Pengawas" maxlength="6" inputmode="numeric">
+    <button class="btn btn-hijau lock-btn" id="btn-unlock-akhir">
+      Buka Kunci
+    </button>
+    <div class="pesan" id="pesan-lock" style="margin-top: 14px; background: rgba(255,255,255,0.15); color: #fff;"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     JAVASCRIPT - Logika Anti-Nyontek
+     ============================================================ -->
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   KONFIGURASI - WAJIB DIEDIT
+   ============================================================ */
+
+// URL Web App Apps Script ( hasil Deploy sebagai Web App ).
+// Ganti dengan URL milik Anda. Lihat panduan di README.md.
+var API_URL = 'https://script.google.com/macros/s/AKfycbynSxB99Ui2Mr01OxPP1Dae4h7RKUtfCXGWgY5IWQy1Rj9ruIe7z0AtFess4axSQ80E/exec';
+
+// Apakah mode demo? true = tidak benar-benar kirim ke server (untuk testing offline)
+// Set ke false di produksi.
+var MODE_DEMO = false;
+
+/* ============================================================
+   STATE GLOBAL
+   ============================================================ */
+var state = {
+  nama: '', kelas: '',
+  durasiMenit: 0,           // durasi ujian (menit) dari Spreadsheet
+  maksPelanggaran: 3,       // batas pelanggaran dari Spreadsheet
+  jumlahPelanggaran: 0,     // jumlah pelanggaran saat ini
+  formUrlB64: '',           // URL Form (base64) dari server
+  pinPengawas: '',          // PIN pengawas dari server
+  judulUjian: '',
+  waktuMulai: 0,            // timestamp mulai (ms)
+  waktuSelesai: 0,          // timestamp selesai (ms)
+  timerInterval: null,
+  ip: 'tidak diketahui',
+  userAgent: navigator.userAgent,
+  ujianBerjalan: false,
+  fullscreenAktif: false,
+  dikunci: false,
+  // Mencegah log ganda untuk event yang sama (debounce)
+  lastLog: { jenis: '', waktu: 0 }
+};
+
+/* ============================================================
+   DETEKSI IP (via service publik, dikirim ke log)
+   ============================================================ */
+function ambilIP() {
+  // Pakai api.ipify.org (gratis, no-key). Timeout 3 detik.
+  // IP dikirim ke Spreadsheet untuk audit (siapa dari mana).
+  fetch('https://api.ipify.org?format=json', { mode: 'cors' })
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (d && d.ip) state.ip = d.ip; })
+    .catch(function(){ state.ip = 'tidak diketahui'; });
+}
+
+/* ============================================================
+   FUNGSI API: panggil Apps Script Web App
+   ============================================================ */
+function callApi(payload) {
+  // Catatan CORS: Apps Script otomatis mengizinkan cross-origin.
+  // Gunakan Content-Type 'text/plain' (BUKAN application/json) untuk
+  // menghindari preflight OPTIONS request yang bisa ditolak.
+  if (MODE_DEMO) {
+    return demoResponse(payload);
+  }
+  return fetch(API_URL, {
+    method: 'POST',
+    mode: 'cors',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  }).then(function(r){ return r.json(); });
+}
+
+// Mode demo: simulasi response tanpa server (untuk testing offline)
+function demoResponse(payload) {
+  return new Promise(function(resolve){
+    setTimeout(function(){
+      if (payload.action === 'cekToken') {
+        if ((payload.token || '').toUpperCase() === 'CBT-DEMO-2026') {
+          resolve({
+            success: true,
+            durasiMenit: 60,
+            maksPelanggaran: 3,
+            formUrlB64: btoa('https://docs.google.com/forms/d/e/XXXX/viewform?embedded=true'),
+            pinPengawas: '1234',
+            judulUjian: 'Ujian Demo (MODE DEMO)'
+          });
+        } else {
+          resolve({ success: false, message: '[DEMO] Token salah. Coba: CBT-DEMO-2026' });
+        }
+      } else if (payload.action === 'catatLog') {
+        state.jumlahPelanggaran++;
+        resolve({ success: true, totalPelanggaran: state.jumlahPelanggaran });
+      } else if (payload.action === 'cekPin') {
+        resolve({ success: payload.pin === '1234', message: payload.pin === '1234' ? 'OK' : '[DEMO] PIN salah (coba 1234)' });
+      } else {
+        resolve({ success: false, message: '[DEMO] action tidak dikenal' });
+      }
+    }, 600);
+  });
+}
+
+/* ============================================================
+   TAMPILKAN PESAN
+   ============================================================ */
+function tampilkanPesan(elemId, teks, tipe) {
+  var el = document.getElementById(elemId);
+  el.textContent = teks;
+  el.className = 'pesan tampil pesan-' + (tipe || 'error');
+}
+function sembunyikanPesan(elemId) {
+  var el = document.getElementById(elemId);
+  el.className = 'pesan';
+  el.textContent = '';
+}
+
+/* ============================================================
+   HANDLE LOGIN & VALIDASI TOKEN
+   ============================================================ */
+function handleLogin(e) {
+  e.preventDefault();
+  var nama  = document.getElementById('inp-nama').value.trim();
+  var kelas = document.getElementById('inp-kelas').value.trim();
+  var token = document.getElementById('inp-token').value.trim();
+
+  if (!nama || !kelas || !token) {
+    tampilkanPesan('pesan-login', 'Lengkapi semua field (Nama, Kelas, Token).', 'error');
+    return;
+  }
+
+  // Tampilkan loading di tombol
+  var btn = document.getElementById('btn-mulai');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Memvalidasi token...';
+  sembunyikanPesan('pesan-login');
+
+  // Simpan info siswa di state
+  state.nama = nama;
+  state.kelas = kelas;
+
+  // Panggil API cekToken
+  callApi({ action: 'cekToken', token: token })
+    .then(function(res){
+      btn.disabled = false;
+      btn.innerHTML = 'Mulai Ujian';
+
+      if (!res || !res.success) {
+        tampilkanPesan('pesan-login',
+          (res && res.message) || 'Token tidak valid atau ujian ditutup.',
+          'error');
+        return;
+      }
+
+      // === TOKEN VALID ===
+      state.durasiMenit     = parseInt(res.durasiMenit, 10) || 60;
+      state.maksPelanggaran = parseInt(res.maksPelanggaran, 10) || 3;
+      state.formUrlB64      = res.formUrlB64 || '';
+      state.pinPengawas     = res.pinPengawas || '';
+      state.judulUjian      = res.judulUjian || 'Ujian Online';
+
+      // Lanjut mulai ujian
+      mulaiUjian();
+    })
+    .catch(function(err){
+      btn.disabled = false;
+      btn.innerHTML = 'Mulai Ujian';
+      tampilkanPesan('pesan-login',
+        'Gagal terhubung ke server. Periksa koneksi internet. (' + err + ')',
+        'error');
+    });
+}
+
+/* ============================================================
+   MULAI UJIAN
+   ============================================================ */
+function mulaiUjian() {
+  // Ambil IP dulu (async, tidak menunggu)
+  ambilIP();
+
+  // Hitung waktu mulai & selesai
+  state.waktuMulai    = Date.now();
+  state.waktuSelesai  = state.waktuMulai + state.durasiMenit * 60 * 1000;
+  state.ujianBerjalan = true;
+
+  // Tampilkan section ujian, sembunyikan login
+  document.getElementById('section-login').classList.add('hidden');
+  document.getElementById('section-ujian').classList.remove('hidden');
+
+  // Update judul & info siswa
+  document.getElementById('judul-ujian').textContent = state.judulUjian;
+  document.getElementById('siswa-info').textContent =
+    state.nama + ' (' + state.kelas + ')';
+
+  // Render indikator titik pelanggaran
+  renderPelanggaranDots();
+  updatePelanggaranDisplay();
+
+  // Decode URL Form & inject iframe
+  var formUrl;
+  try {
+    formUrl = atob(state.formUrlB64);
+  } catch(e) {
+    formUrl = '';
+  }
+  injectIframe(formUrl);
+
+  // Minta fullscreen
+  mintaFullscreen();
+
+  // Pasang semua listener anti-nyontek
+  pasangAntiNyontekListeners();
+
+  // Mulai timer countdown
+  mulaiTimer();
+
+  // Catat log "Mulai Ujian"
+  catatPelanggaran('Mulai Ujian', 'Siswa memulai ujian');
+}
+
+/* ============================================================
+   RENDER DOT PELANGGARAN
+   ============================================================ */
+function renderPelanggaranDots() {
+  var container = document.getElementById('pelanggaran-dots');
+  // Hapus dot lama (kecuali label pertama)
+  while (container.children.length > 1) {
+    container.removeChild(container.lastChild);
+  }
+  for (var i = 0; i < state.maksPelanggaran; i++) {
+    var dot = document.createElement('span');
+    dot.className = 'pelanggaran-dot';
+    container.appendChild(dot);
+  }
+}
+function updatePelanggaranDisplay() {
+  document.getElementById('pelanggaran-count').textContent =
+    state.jumlahPelanggaran + ' / ' + state.maksPelanggaran;
+  // Update warna dot
+  var dots = document.querySelectorAll('.pelanggaran-dot');
+  for (var i = 0; i < dots.length; i++) {
+    if (i < state.jumlahPelanggaran) dots[i].classList.add('aktif');
+    else dots[i].classList.remove('aktif');
+  }
+}
+
+/* ============================================================
+   INJECT IFRAME GOOGLE FORM
+   ============================================================ */
+function injectIframe(url) {
+  var wrap = document.getElementById('form-frame-wrap');
+  wrap.innerHTML = ''; // bersihkan dulu
+  if (!url) {
+    wrap.innerHTML = '<div style="padding:20px;color:#C0392B;">' +
+      'URL Google Form belum dikonfigurasi di Spreadsheet (sheet "Pengaturan"). ' +
+      'Hubungi pengawas.</div>';
+    return;
+  }
+  var iframe = document.createElement('iframe');
+  iframe.src = url;
+  iframe.setAttribute('frameborder', '0');
+  iframe.setAttribute('marginheight', '0');
+  iframe.setAttribute('marginwidth', '0');
+  iframe.setAttribute('loading', 'eager');
+  iframe.setAttribute('allow', 'autoplay; encrypted-media');
+  wrap.appendChild(iframe);
+}
+
+/* ============================================================
+   HAPUS IFRAME (saat auto-lock)
+   ============================================================ */
+function hapusIframe() {
+  var wrap = document.getElementById('form-frame-wrap');
+  if (wrap) wrap.innerHTML = '';
+}
+
+/* ============================================================
+   FULLSCREEN MANAGEMENT
+   ============================================================ */
+function mintaFullscreen() {
+  var el = document.documentElement;
+  // Coba beberapa API cross-browser
+  var p = null;
+  if (el.requestFullscreen)         p = el.requestFullscreen();
+  else if (el.webkitRequestFullscreen) p = el.webkitRequestFullscreen();
+  else if (el.msRequestFullscreen)  p = el.msRequestFullscreen();
+  else if (el.mozRequestFullScreen) p = el.mozRequestFullScreen();
+
+  // Tangani promise (beberapa browser reject bila user belum interaksi)
+  if (p && p.catch) {
+    p.catch(function(){
+      // Jika gagal auto-fullscreen, tampilkan peringatan manual
+      tampilkanOverlayPelanggaran(
+        'Aktifkan Mode Layar Penuh',
+        'Tekan tombol F11 atau ikon layar penuh di browser Anda untuk ' +
+        'mengaktifkan mode fullscreen. Ujian hanya bisa berjalan dalam mode ' +
+        'layar penuh.',
+        false // tidak catat pelanggaran untuk peringatan awal
+      );
+    });
+  }
+}
+
+function cekFullscreen() {
+  // Deteksi apakah masih dalam fullscreen
+  var fs = document.fullscreenElement ||
+           document.webkitFullscreenElement ||
+           document.msFullscreenElement ||
+           document.mozFullScreenElement;
+  return !!fs;
+}
+
+function keluarFullscreenDetected() {
+  // Hanya catat pelanggaran jika ujian sedang berjalan DAN belum dikunci
+  if (!state.ujianBerjalan || state.dikunci) return;
+
+  // Cek apakah browser memang mendukung fullscreen (di HP mungkin tidak)
+  // Jika tidak mendukung, lewati pemeriksaan fullscreen
+  if (!document.fullscreenEnabled && !document.webkitFullscreenEnabled &&
+      !document.msFullscreenEnabled && !document.mozFullScreenEnabled) {
+    return; // HP lama / browser tidak support, abaikan
+  }
+
+  catatPelanggaran('Pelanggaran', 'Keluar dari mode fullscreen');
+  tampilkanOverlayPelanggaran(
+    'Keluar dari Layar Penuh!',
+    'Anda keluar dari mode fullscreen. Ini tercatat sebagai pelanggaran. ' +
+    'Klik "Saya Mengerti" lalu tekan F11 untuk kembali ke mode fullscreen.',
+    true
+  );
+}
+
+/* ============================================================
+   CATAT PELANGGARAN & KIRIM KE SERVER
+   ============================================================ */
+function catatPelanggaran(status, jenisPelanggaran) {
+  if (!state.ujianBerjalan) return;
+
+  // Debounce: jangan catat event yang sama berulang dalam 1.5 detik
+  // (misalnya visibilitychange dipicu beberapa kali cepat)
+  var now = Date.now();
+  if (state.lastLog.jenis === jenisPelanggaran &&
+      (now - state.lastLog.waktu) < 1500) {
+    return;
+  }
+  state.lastLog.jenis = jenisPelanggaran;
+  state.lastLog.waktu = now;
+
+  // Tambah counter lokal untuk "Pelanggaran" (bukan untuk "Mulai Ujian")
+  var isPelanggaran = (status === 'Pelanggaran');
+  if (isPelanggaran) {
+    state.jumlahPelanggaran++;
+    updatePelanggaranDisplay();
+  }
+
+  // Kirim ke server
+  callApi({
+    action: 'catatLog',
+    nama: state.nama,
+    kelas: state.kelas,
+    status: status,
+    jenisPelanggaran: jenisPelanggaran,
+    jumlahPelanggaran: state.jumlahPelanggaran,
+    ip: state.ip,
+    userAgent: state.userAgent,
+    tabGanda: deteksiTabGanda()
+  }).then(function(res){
+    // Jika server kembalikan total pelanggaran, sinkronkan
+    if (res && res.success && typeof res.totalPelanggaran === 'number') {
+      // Hanya update jika total server > lokal (antisipasi race condition)
+      if (res.totalPelanggaran > state.jumlahPelanggaran) {
+        state.jumlahPelanggaran = res.totalPelanggaran;
+        updatePelanggaranDisplay();
+      }
+    }
+    // Cek apakah sudah mencapai batas maksimal
+    if (isPelanggaran && state.jumlahPelanggaran >= state.maksPelanggaran) {
+      kunciUjian('Batas maksimal pelanggaran tercapai (' +
+                 state.maksPelanggaran + ' kali). Hubungi pengawas untuk membuka kembali.');
+    }
+  }).catch(function(err){
+    // Jika gagal kirim ke server, tetap catat lokal & peringatkan
+    console.warn('Gagal kirim log ke server:', err);
+  });
+}
+
+/* ============================================================
+   DETEKSI TAB GANDA
+   - Pakai localStorage & BroadcastChannel untuk cek apakah ada tab lain
+     dengan ujian yang sama terbuka.
+   ============================================================ */
+var TAB_KEY = 'cbt_tab_active_' + Date.now();
+var tabSaya = Math.random().toString(36).slice(2);
+var channelBC = null;
+
+function initDeteksiTabGanda() {
+  // Simpan ID tab kita di sessionStorage (per-tab)
+  sessionStorage.setItem('cbt_tab_id', tabSaya);
+
+  // BroadcastChannel untuk komunikasi antar tab
+  if ('BroadcastChannel' in window) {
+    try {
+      channelBC = new BroadcastChannel('cbt_anti_nyontek');
+      channelBC.onmessage = function(ev){
+        if (state.ujianBerjalan && !state.dikunci) {
+          // Tab lain mengirim sinyal -> ada tab ganda
+          catatPelanggaran('Pelanggaran',
+            'Terdeteksi tab ganda / jendela ujian lain terbuka');
+          tampilkanOverlayPelanggaran(
+            'Terdeteksi Tab Ganda!',
+            'Sistem mendeteksi tab ujian lain terbuka. Tutup tab lain ' +
+            'dan hanya gunakan satu tab ujian. Pelanggaran tercatat.',
+            true
+          );
+        }
+      };
+    } catch(e) { /* abaikan */ }
+  }
+
+  // Storage event: jika localStorage berubah (tab lain menulis), anggap tab ganda
+  window.addEventListener('storage', function(ev){
+    if (ev.key === 'cbt_tab_heartbeat' && ev.newValue !== tabSaya) {
+      if (state.ujianBerjalan && !state.dikunci) {
+        catatPelanggaran('Pelanggaran',
+          'Terdeteksi aktivitas tab ganda (storage event)');
+      }
+    }
+  });
+
+  // Kirim heartbeat tiap 2 detik
+  setInterval(function(){
+    try {
+      localStorage.setItem('cbt_tab_heartbeat', tabSaya);
+      if (channelBC) channelBC.postMessage({ tab: tabSaya, t: Date.now() });
+    } catch(e){}
+  }, 2000);
+}
+
+function deteksiTabGanda() {
+  // Fungsi ini hanya mengecek apakah heartbeat dari tab lain terbaru
+  // (untuk dikirim sebagai info tambahan ke log)
+  try {
+    var last = localStorage.getItem('cbt_tab_heartbeat');
+    return (last && last !== tabSaya);
+  } catch(e) { return false; }
+}
+
+/* ============================================================
+   PASANG LISTENER ANTI-NYONTEK
+   ============================================================ */
+function pasangAntiNyontekListeners() {
+
+  // --- 1. Deteksi keluar fullscreen ---
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+  document.addEventListener('mozfullscreenchange', onFullscreenChange);
+  document.addEventListener('MSFullscreenChange', onFullscreenChange);
+
+  function onFullscreenChange() {
+    var fs = cekFullscreen();
+    if (state.ujianBerjalan && !fs && !state.dikunci) {
+      keluarFullscreenDetected();
+    }
+  }
+
+  // --- 2. Deteksi pindah tab / minimize / split-screen (visibilitychange) ---
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden && state.ujianBerjalan && !state.dikunci) {
+      catatPelanggaran('Pelanggaran',
+        'Pindah tab / minimize / split-screen (visibilitychange)');
+      tampilkanOverlayPelanggaran(
+        'Pindah Tab / Jendela Terdeteksi!',
+        'Anda terdeteksi meninggalkan halaman ujian (pindah tab, minimize, ' +
+        'atau split-screen). Ini tercatat sebagai pelanggaran.',
+        true
+      );
+    }
+  });
+
+  // --- 3. Deteksi kehilangan fokus jendela (window.onblur) ---
+  window.addEventListener('blur', function(){
+    if (state.ujianBerjalan && !state.dikunci) {
+      // Beri delay singkat & cek apakah benar-benar kehilangan fokus
+      // (bukan karena klik ke overlay kita sendiri)
+      setTimeout(function(){
+        if (!document.hasFocus() && state.ujianBerjalan && !state.dikunci) {
+          catatPelanggaran('Pelanggaran',
+            'Jendela kehilangan fokus (window blur)');
+        }
+      }, 200);
+    }
+  });
+
+  // --- 4. Blokir klik kanan ---
+  document.addEventListener('contextmenu', function(e){
+    e.preventDefault();
+    if (state.ujianBerjalan && !state.dikunci) {
+      catatPelanggaran('Pelanggaran', 'Klik kanan (context menu)');
+    }
+    return false;
+  });
+
+  // --- 5. Blokir seleksi teks ---
+  document.addEventListener('selectstart', function(e){
+    // Izinkan seleksi pada input/textarea (agar siswa bisa lihat ketikan)
+    var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag !== 'input' && tag !== 'textarea') {
+      e.preventDefault();
+      return false;
+    }
+  });
+
+  // --- 6. Blokir copy, cut, paste ---
+  document.addEventListener('copy',  function(e){ e.preventDefault(); return false; });
+  document.addEventListener('cut',   function(e){ e.preventDefault(); return false; });
+  document.addEventListener('paste', function(e){
+    // Izinkan paste hanya pada input
+    var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag !== 'input' && tag !== 'textarea') {
+      e.preventDefault(); return false;
+    }
+  });
+
+  // --- 7. Blokir shortcut keyboard berbahaya ---
+  document.addEventListener('keydown', function(e){
+    if (!state.ujianBerjalan) return;
+
+    var key = e.key || e.keyCode;
+    var ctrl = e.ctrlKey || e.metaKey; // meta = Cmd di Mac
+
+    // F12 (Developer Tools)
+    if (key === 'F12' || e.keyCode === 123) {
+      e.preventDefault(); catatPelanggaran('Pelanggaran', 'Tekan F12 (Developer Tools)'); return false;
+    }
+    // Ctrl+Shift+I / Ctrl+Shift+J / Ctrl+Shift+C (DevTools)
+    if (ctrl && e.shiftKey && (key === 'I' || key === 'J' || key === 'C' || e.keyCode === 73 || e.keyCode === 74 || e.keyCode === 67)) {
+      e.preventDefault(); catatPelanggaran('Pelanggaran', 'Shortcut DevTools (Ctrl+Shift+I/J/C)'); return false;
+    }
+    // Ctrl+U (View Source)
+    if (ctrl && (key === 'u' || key === 'U' || e.keyCode === 85)) {
+      e.preventDefault(); catatPelanggaran('Pelanggaran', 'Ctrl+U (View Source)'); return false;
+    }
+    // Ctrl+S (Save Page)
+    if (ctrl && (key === 's' || key === 'S' || e.keyCode === 83)) {
+      e.preventDefault(); catatPelanggaran('Pelanggaran', 'Ctrl+S (Save Page)'); return false;
+    }
+    // Ctrl+P (Print)
+    if (ctrl && (key === 'p' || key === 'P' || e.keyCode === 80)) {
+      e.preventDefault(); catatPelanggaran('Pelanggaran', 'Ctrl+P (Print)'); return false;
+    }
+    // Ctrl+C (Copy) - kecuali di input
+    if (ctrl && (key === 'c' || key === 'C' || e.keyCode === 67)) {
+      var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag !== 'input' && tag !== 'textarea') {
+        e.preventDefault(); catatPelanggaran('Pelanggaran', 'Ctrl+C (Copy)'); return false;
+      }
+    }
+    // Ctrl+V (Paste) - kecuali di input
+    if (ctrl && (key === 'v' || key === 'V' || e.keyCode === 86)) {
+      var tag2 = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag2 !== 'input' && tag2 !== 'textarea') {
+        e.preventDefault(); catatPelanggaran('Pelanggaran', 'Ctrl+V (Paste)'); return false;
+      }
+    }
+    // Ctrl+A (Select All) - kecuali di input
+    if (ctrl && (key === 'a' || key === 'A' || e.keyCode === 65)) {
+      var tag3 = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag3 !== 'input' && tag3 !== 'textarea') {
+        e.preventDefault(); catatPelanggaran('Pelanggaran', 'Ctrl+A (Select All)'); return false;
+      }
+    }
+  });
+
+  // --- 8. Deteksi DevTools terbuka (metode sederhana via time diff) ---
+  setInterval(function(){
+    if (!state.ujianBerjalan || state.dikunci) return;
+    var start = performance.now();
+    // Loop debug-trigger: jika DevTools terbuka, ini akan lambat
+    debugger;
+    var end = performance.now();
+    if (end - start > 200) {
+      // Kemungkinan DevTools terbuka
+      catatPelanggaran('Pelanggaran', 'DevTools terbuka (deteksi timing)');
+    }
+  }, 4000);
+
+  // --- 9. Inisialisasi deteksi tab ganda ---
+  initDeteksiTabGanda();
+
+  // --- 10. Cegah unload tanpa peringatan saat ujian ---
+  window.addEventListener('beforeunload', function(e){
+    if (state.ujianBerjalan && !state.dikunci) {
+      e.preventDefault();
+      e.returnValue = 'Ujian masih berjalan. Yakin ingin keluar? Pelanggaran akan tercatat.';
+      return e.returnValue;
+    }
+  });
+}
+
+/* ============================================================
+   TAMPILKAN OVERLAY PELANGGARAN
+   ============================================================ */
+function tampilkanOverlayPelanggaran(judul, teks, catat) {
+  if (state.dikunci) return; // jika sudah dikunci, tidak perlu overlay
+  document.getElementById('overlay-judul').textContent = judul;
+  document.getElementById('overlay-teks').textContent = teks;
+  document.getElementById('overlay-pelanggaran').classList.add('tampil');
+}
+function tutupOverlayPelanggaran() {
+  document.getElementById('overlay-pelanggaran').classList.remove('tampil');
+  // Setelah tutup overlay, coba minta fullscreen lagi
+  if (state.ujianBerjalan && !state.dikunci && !cekFullscreen()) {
+    mintaFullscreen();
+  }
+}
+
+/* ============================================================
+   TIMER HITUNG MUNDUR
+   ============================================================ */
+function mulaiTimer() {
+  updateTimerDisplay();
+  state.timerInterval = setInterval(function(){
+    var sisa = state.waktuSelesai - Date.now();
+    if (sisa <= 0) {
+      // Waktu habis -> kunci ujian
+      clearInterval(state.timerInterval);
+      kunciUjian('Waktu ujian telah habis. Jawaban terakhir yang terkirim akan ' +
+                 'dipakai. Hubungi pengawas untuk membuka kembali.');
+      return;
+    }
+    updateTimerDisplay();
+  }, 1000);
+}
+
+function updateTimerDisplay() {
+  var sisa = state.waktuSelesai - Date.now();
+  if (sisa < 0) sisa = 0;
+  var totalDetik = Math.floor(sisa / 1000);
+  var jam   = Math.floor(totalDetik / 3600);
+  var menit = Math.floor((totalDetik % 3600) / 60);
+  var detik = totalDetik % 60;
+  var str = (jam < 10 ? '0' : '') + jam + ':' +
+            (menit < 10 ? '0' : '') + menit + ':' +
+            (detik < 10 ? '0' : '') + detik;
+  var display = document.getElementById('timer-display');
+  display.textContent = str;
+
+  // Warna timer sesuai urgensi
+  // Hijau (>5 menit), Kuning (1-5 menit), Merah blink (<1 menit)
+  var sisaMenit = totalDetik / 60;
+  display.className = 'timer';
+  if (sisaMenit <= 1)        display.classList.add('danger');
+  else if (sisaMenit <= 5)   display.classList.add('warning');
+}
+
+/* ============================================================
+   KUNCI UJIAN (auto-lock)
+   ============================================================ */
+function kunciUjian(alasan) {
+  if (state.dikunci) return; // sudah dikunci
+  state.dikunci = true;
+  state.ujianBerjalan = false;
+
+  // Hentikan timer
+  if (state.timerInterval) {
+    clearInterval(state.timerInterval);
+    state.timerInterval = null;
+  }
+
+  // Hapus iframe Google Form dari DOM (soal tidak bisa diakses lagi)
+  hapusIframe();
+
+  // Keluar dari fullscreen
+  if (cekFullscreen()) {
+    try {
+      if (document.exitFullscreen) document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      else if (document.msExitFullscreen) document.msExitFullscreen();
+      else if (document.mozCancelFullScreen) document.mozCancelFullScreen();
+    } catch(e){}
+  }
+
+  // Catat log "Selesai" ke server
+  callApi({
+    action: 'catatLog',
+    nama: state.nama,
+    kelas: state.kelas,
+    status: 'Selesai',
+    jenisPelanggaran: alasan,
+    jumlahPelanggaran: state.jumlahPelanggaran,
+    ip: state.ip,
+    userAgent: state.userAgent,
+    tabGanda: deteksiTabGanda()
+  }).catch(function(){});
+
+  // Tampilkan layar kunci
+  document.getElementById('lock-teks').textContent = alasan;
+  document.getElementById('lock-screen').classList.add('tampil');
+  document.getElementById('inp-pin-akhir').focus();
+}
+
+/* ============================================================
+   BUKA KUNCI DENGAN PIN PENGAWAS
+   ============================================================ */
+function bukaKunciAkhir() {
+  var pin = document.getElementById('inp-pin-akhir').value.trim();
+  if (!pin) {
+    tampilkanPesan('pesan-lock', 'Masukkan PIN pengawas.', 'error');
+    return;
+  }
+  var btn = document.getElementById('btn-unlock-akhir');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Memeriksa...';
+  sembunyikanPesan('pesan-lock');
+
+  callApi({ action: 'cekPin', pin: pin })
+    .then(function(res){
+      btn.disabled = false;
+      btn.innerHTML = 'Buka Kunci';
+      if (res && res.success) {
+        // PIN benar -> sembunyikan layar kunci
+        document.getElementById('lock-screen').classList.remove('tampil');
+        document.getElementById('inp-pin-akhir').value = '';
+
+        // Reset state agar bisa login ulang
+        state.dikunci = false;
+        // Tampilkan halaman login kembali (siswa bisa mulai ulang jika pengawas izinkan)
+        document.getElementById('section-ujian').classList.add('hidden');
+        document.getElementById('section-login').classList.remove('hidden');
+        tampilkanPesan('pesan-login',
+          'Layar dibuka oleh pengawas. Anda bisa login kembali.',
+          'sukses');
+      } else {
+        tampilkanPesan('pesan-lock',
+          (res && res.message) || 'PIN salah. Coba lagi.',
+          'error');
+      }
+    })
+    .catch(function(err){
+      btn.disabled = false;
+      btn.innerHTML = 'Buka Kunci';
+      tampilkanPesan('pesan-lock', 'Gagal terhubung server: ' + err, 'error');
+    });
+}
+
+/* ============================================================
+   INISIALISASI - pasang event listener utama
+   ============================================================ */
+document.addEventListener('DOMContentLoaded', function(){
+  // Form login submit
+  document.getElementById('form-login').addEventListener('submit', handleLogin);
+
+  // Tombol tutup overlay peringatan
+  document.getElementById('btn-tutup-overlay').addEventListener('click', tutupOverlayPelanggaran);
+
+  // Tombol buka kunci (di layar kunci akhir)
+  document.getElementById('btn-unlock-akhir').addEventListener('click', bukaKunciAkhir);
+  // Enter di input PIN akhir juga trigger
+  document.getElementById('inp-pin-akhir').addEventListener('keydown', function(e){
+    if (e.key === 'Enter') { e.preventDefault(); bukaKunciAkhir(); }
+  });
+
+  // Deteksi apakah browser support fullscreen - tampilkan peringatan awal
+  var fsSupported = document.fullscreenEnabled || document.webkitFullscreenEnabled ||
+                    document.msFullscreenEnabled || document.mozFullScreenEnabled;
+  if (!fsSupported) {
+    var info = document.createElement('div');
+    info.className = 'info-box';
+    info.innerHTML = '<b>Catatan:</b> Browser Anda tidak mendukung mode fullscreen. ' +
+      'Beberapa fitur anti-nyontek akan dilewati. Disarankan gunakan Chrome/Firefox terbaru.';
+    document.querySelector('#form-login').appendChild(info);
+  }
+});
+
+})();
+</script>
+
+</body>
+</html>
